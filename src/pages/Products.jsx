@@ -5,36 +5,25 @@ import Nav from '../components/Nav'
 import FilterBar from '../components/FilterBar'
 
 const API_URL = process.env.REACT_APP_API_URL
-const EAPI_KEY = process.env.REACT_APP_EAPI_KEY
 
 export default function Products() {
 // define state for updating the variable 
 
   const [products, setProducts] = useState ([])
   const [filteredProducts, setFilteredProducts] = useState ([])
+  const [status, setStatus] = useState('loading')
 
-  // setup external API to convert GBP into USD
+  // Get the live USD to GBP rate (free, no key needed). If it fails, fall back
+  // to a recent rate so the products always load.
   async function getRates() {
-    // const timeout = 10000 // 10 seconds
+    let usdgbp = 0.79
     try {
-      const currencyRates = await axios.get(
-        'https://api.apilayer.com/currency_data/live?source=USD&currencies=GBP',
-        {
-          headers: {
-            'apikey': EAPI_KEY,
-          },
-          // timeout,
-        }
-      )
-      let usdgbp = currencyRates.data.quotes.USDGBP
-      getProducts(usdgbp)
+      const res = await axios.get('https://open.er-api.com/v6/latest/USD', { timeout: 8000 })
+      if (res.data && res.data.rates && res.data.rates.GBP) usdgbp = res.data.rates.GBP
     } catch (err) {
-      if (err.response && err.response.status === 408) {
-        console.log('Request timed out')
-      } else {
-        console.log(err)
-      }
+      console.log('Exchange rate unavailable, using fallback rate')
     }
+    getProducts(usdgbp)
   }
 
   // define function to import data from the API
@@ -48,10 +37,11 @@ export default function Products() {
           })
           setProducts(productsData.data)
           setFilteredProducts(productsData.data)
-          
         }
+        setStatus('ready')
       } catch(err){
         console.log(err)
+        setStatus('error')
       }
 
       
@@ -80,11 +70,16 @@ export default function Products() {
               <ProductThumbnail product={product} key={i} API_URL={API_URL} getRates={getRates} />
             )}
           </div>
-        </div> ) : (
-          <div className='d-flex justify-content-center text-primary m-5'>
-            <div class="spinner-border" role="status">
+        </div> ) : status === 'loading' ? (
+          <div className='d-flex flex-column align-items-center text-primary m-5'>
+            <div className="spinner-border" role="status">
               <span className="visually-hidden">Loading...</span>
             </div>
+            <small className="text-muted mt-3">Waking up the server, this can take up to a minute on free hosting.</small>
+          </div>
+        ) : (
+          <div className='text-center text-muted m-5'>
+            {status === 'error' ? 'The shop could not load right now. Please refresh in a minute.' : 'No products match your filters.'}
           </div>
         )}
     </>  
